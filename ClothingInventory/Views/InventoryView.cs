@@ -146,6 +146,20 @@ namespace ClothingInventory.Views
             ResetForm();
         }
 
+        // Used by the dashboard: open this screen with one item already selected
+        public void SelectProduct(int id)
+        {
+            LoadProducts();
+
+            if (!SelectRowById(id))
+            {
+                // The item may be delisted, which is hidden unless the filter is on
+                Theme.SetChipChecked(btnShowDelisted, true);
+                LoadProducts();
+                SelectRowById(id);
+            }
+        }
+
         // ---------- Unsaved changes ----------
         private static bool SameText(string? a, string? b) =>
             string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase);

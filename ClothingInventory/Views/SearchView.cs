@@ -78,6 +78,24 @@ namespace ClothingInventory.Views
         // Called whenever this view is opened, so it reflects changes made elsewhere
         public void Reload() => ShowCurrent();
 
+        // Used by the dashboard: show only the items that are low or out of stock
+        public void ShowLowStock()
+        {
+            txtSearch.Clear();
+            _lastQuery = "";
+            Theme.SetChipChecked(btnLowStock, true);
+            ShowCurrent();
+        }
+
+        // Used by the dashboard: search for one item by name
+        public void ShowSearch(string name)
+        {
+            txtSearch.Text = name;
+            _lastQuery = name.Trim();
+            Theme.SetChipChecked(btnLowStock, false);
+            ShowCurrent();
+        }
+
         private void ShowCurrent()
         {
             bool lowOnly = Theme.IsChipChecked(btnLowStock);
