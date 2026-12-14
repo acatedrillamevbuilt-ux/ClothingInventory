@@ -10,5 +10,7 @@
         public int Quantity { get; set; }
         public decimal UnitPrice { get; set; }
         public decimal Total { get; set; }
+        public string Order { get; set; } = "";   // groups the items bought together
+        public string Staff { get; set; } = "";   // who was on shift when it was sold
     }
 }

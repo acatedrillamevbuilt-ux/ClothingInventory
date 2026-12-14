@@ -1,9 +1,10 @@
-﻿using System.Drawing.Drawing2D;
+﻿using ClothingInventory.Models;
+using System.Drawing.Drawing2D;
 using System.Globalization;
-using ClothingInventory.Models;
 
 namespace ClothingInventory.Views
 {
+    // Base for every dashboard widget: a rounded card that can optionally be clicked
     // Base for every dashboard widget: a rounded card that can optionally be clicked
     public abstract class DashCard : Control
     {
@@ -22,7 +23,7 @@ namespace ClothingInventory.Views
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis;
 
-        protected bool Hover;
+        protected bool Hover, Down;
         public bool Clickable;
         public string Title = "";
 
@@ -51,23 +52,29 @@ namespace ClothingInventory.Views
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent?.BackColor ?? Theme.Surface);
 
+            // Clickable cards: tint on hover, darker while pressed, purple outline when hot
+            bool hot = Clickable && (Hover || Down || Focused);
+
             Color fill = Theme.SurfaceContainerLow;
-            if (Clickable && Hover) fill = Theme.Blend(fill, Theme.OnSurface, 0.05);
+            if (Clickable && Down) fill = Theme.Blend(fill, Theme.Primary, 0.16);
+            else if (Clickable && Hover) fill = Theme.Blend(fill, Theme.Primary, 0.08);
 
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = Theme.RoundedRect(r, 16))
-            {
-                using var brush = new SolidBrush(fill);
+            using (var brush = new SolidBrush(fill))
                 g.FillPath(brush, path);
-                using var border = new Pen(Theme.OutlineVariant, 1f);
-                g.DrawPath(border, path);
-            }
 
-            if (Clickable && Focused)
+            var edge = hot ? Rectangle.Inflate(r, -1, -1) : r;
+            using (var path = Theme.RoundedRect(edge, 16))
+            using (var border = new Pen(hot ? Theme.Primary : Theme.OutlineVariant, hot ? 2f : 1f))
+                g.DrawPath(border, path);
+
+            // Reaching a card with the keyboard adds an extra inner ring
+            if (Clickable && Focused && Control.MouseButtons == MouseButtons.None)
             {
-                var ring = Rectangle.Inflate(r, -3, -3);
-                using var rp = Theme.RoundedRect(ring, 13);
-                using var pen = new Pen(Theme.Primary, 2f);
+                var ring = Rectangle.Inflate(r, -6, -6);
+                using var rp = Theme.RoundedRect(ring, 11);
+                using var pen = new Pen(Theme.Primary, 1.5f);
                 g.DrawPath(pen, rp);
             }
 
@@ -75,7 +82,20 @@ namespace ClothingInventory.Views
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover = false; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover = false; Down = false; Invalidate(); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (Clickable)
+            {
+                Down = true;
+                Focus();
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Down = false; Invalidate(); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 

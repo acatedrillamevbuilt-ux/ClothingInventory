@@ -7,6 +7,10 @@ namespace ClothingInventory.Services
         public const int LowStockLevel = 5;
         public const int MaxStock = 10000;
 
+        // How long the "New" and "Restocked" chips stay visible
+        public const int NewForDays = 7;
+        public const int RestockedForDays = 3;
+
         public bool IsAvailable(Product product) => product.Quantity > 0;
 
         public string GetStockStatus(Product product)

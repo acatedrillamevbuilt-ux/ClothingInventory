@@ -44,6 +44,15 @@ namespace ClothingInventory.Data
                         IsActive BIT NOT NULL DEFAULT 1
                     );");
 
+                // Remember when products were added and restocked (for the New / Restocked chips).
+                // Products that already exist keep an empty CreatedAt, so they never show as "New".
+                Run(conn, @"
+                    IF COL_LENGTH('dbo.Products', 'CreatedAt') IS NULL
+                    ALTER TABLE dbo.Products ADD CreatedAt DATETIME2(0) NULL
+                        CONSTRAINT DF_Products_CreatedAt DEFAULT SYSDATETIME();");
+                Run(conn, "IF COL_LENGTH('dbo.Products', 'RestockedAt') IS NULL ALTER TABLE dbo.Products ADD RestockedAt DATETIME2(0) NULL;");
+                Run(conn, "IF COL_LENGTH('dbo.Products', 'LastRestockQty') IS NULL ALTER TABLE dbo.Products ADD LastRestockQty INT NULL;");
+
                 Run(conn, @"
                     IF OBJECT_ID('dbo.Sales', 'U') IS NULL
                     CREATE TABLE dbo.Sales (
@@ -113,6 +122,18 @@ namespace ClothingInventory.Data
             return r.IsDBNull(i) ? "" : r.GetString(i);
         }
 
+        private static DateTime? Date(SqlDataReader r, string column)
+        {
+            int i = r.GetOrdinal(column);
+            return r.IsDBNull(i) ? null : r.GetDateTime(i);
+        }
+
+        private static int Number(SqlDataReader r, string column)
+        {
+            int i = r.GetOrdinal(column);
+            return r.IsDBNull(i) ? 0 : r.GetInt32(i);
+        }
+
         private static Product ReadProduct(SqlDataReader r) => new Product
         {
             Id = r.GetInt32(r.GetOrdinal("Id")),
@@ -124,7 +145,10 @@ namespace ClothingInventory.Data
             Price = r.GetDecimal(r.GetOrdinal("Price")),
             Quantity = r.GetInt32(r.GetOrdinal("Quantity")),
             ImagePath = Str(r, "ImagePath"),
-            IsActive = r.GetBoolean(r.GetOrdinal("IsActive"))
+            IsActive = r.GetBoolean(r.GetOrdinal("IsActive")),
+            CreatedAt = Date(r, "CreatedAt"),
+            RestockedAt = Date(r, "RestockedAt"),
+            LastRestockQty = Number(r, "LastRestockQty")
         };
 
         public List<Product> SearchByName(string name, bool includeDelisted = false)
@@ -213,6 +237,7 @@ namespace ClothingInventory.Data
             cmd.Parameters.Add("@img", SqlDbType.NVarChar, 100).Value = p.ImagePath ?? "";
         }
 
+        // CreatedAt fills itself in (column default), which is what makes a product "New"
         public void AddProduct(Product p)
         {
             using var conn = Open();
@@ -223,13 +248,17 @@ namespace ClothingInventory.Data
             cmd.ExecuteNonQuery();
         }
 
+        // Raising the quantity here counts as a restock too
         public bool UpdateProduct(Product p)
         {
             using var conn = Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"UPDATE dbo.Products
                                 SET Name=@name, Category=@cat, Size=@size, Color=@color,
-                                    Location=@loc, Price=@price, Quantity=@qty, ImagePath=@img
+                                    Location=@loc, Price=@price,
+                                    RestockedAt = CASE WHEN @qty > Quantity THEN SYSDATETIME() ELSE RestockedAt END,
+                                    LastRestockQty = CASE WHEN @qty > Quantity THEN @qty - Quantity ELSE LastRestockQty END,
+                                    Quantity=@qty, ImagePath=@img
                                 WHERE Id=@id;";
             AddFields(cmd, p);
             cmd.Parameters.Add("@id", SqlDbType.Int).Value = p.Id;
@@ -243,7 +272,10 @@ namespace ClothingInventory.Data
 
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"UPDATE dbo.Products SET Quantity = Quantity + @amt
+                cmd.CommandText = @"UPDATE dbo.Products
+                                    SET Quantity = Quantity + @amt,
+                                        RestockedAt = SYSDATETIME(),
+                                        LastRestockQty = @amt
                                     WHERE Id = @id AND Quantity + @amt <= @max;";
                 cmd.Parameters.Add("@amt", SqlDbType.Int).Value = amount;
                 cmd.Parameters.Add("@id", SqlDbType.Int).Value = productId;
@@ -335,7 +367,7 @@ namespace ClothingInventory.Data
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 SELECT s.Id, s.SoldAt, p.Name, p.Size, p.Color,
-                       s.Quantity, s.UnitPrice, s.Quantity * s.UnitPrice AS Total
+                       s.Quantity, s.UnitPrice, s.Quantity * s.UnitPrice AS Total, s.OrderNo
                 FROM dbo.Sales s
                 JOIN dbo.Products p ON p.Id = s.ProductId
                 WHERE @day IS NULL OR CAST(s.SoldAt AS date) = @day
@@ -355,7 +387,8 @@ namespace ClothingInventory.Data
                     Color = Str(reader, "Color"),
                     Quantity = reader.GetInt32(reader.GetOrdinal("Quantity")),
                     UnitPrice = reader.GetDecimal(reader.GetOrdinal("UnitPrice")),
-                    Total = reader.GetDecimal(reader.GetOrdinal("Total"))
+                    Total = reader.GetDecimal(reader.GetOrdinal("Total")),
+                    Order = Str(reader, "OrderNo")
                 });
             }
 

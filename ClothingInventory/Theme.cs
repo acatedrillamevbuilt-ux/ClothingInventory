@@ -25,6 +25,8 @@ namespace ClothingInventory
         public static readonly Color Warning = Hex("#7A5900");
         public static readonly Color WarningContainer = Hex("#FFDF9E");
         public static readonly Color OnWarningContainer = Hex("#261A00");
+        public static readonly Color SuccessContainer = Hex("#C4EED0");
+        public static readonly Color OnSuccessContainer = Hex("#00210E");
         public static readonly Color Surface = Hex("#FEF7FF");
         public static readonly Color SurfaceContainerLow = Hex("#F7F2FA");
         public static readonly Color SurfaceContainerHigh = Hex("#ECE6F0");
@@ -34,6 +36,10 @@ namespace ClothingInventory
         public static readonly Color OutlineVariant = Hex("#CAC4D0");
         public static readonly Color InverseSurface = Hex("#322F35");
         public static readonly Color InverseOnSurface = Hex("#F5EFF7");
+
+        // Selected and hovered rows in every table
+        public static readonly Color RowSelected = Blend(Hex("#FEF7FF"), Hex("#6750A4"), 0.26);
+        public static readonly Color RowHover = Blend(Hex("#FEF7FF"), Hex("#1D1B20"), 0.06);
 
         // ---------- Typography scale (Segoe UI stands in for Roboto) ----------
         public static readonly Font BodyMedium = new("Segoe UI", 10F);
@@ -606,6 +612,19 @@ namespace ClothingInventory
             };
         }
 
+        // Which row the mouse is over, per table
+        private static readonly Dictionary<DataGridView, int> HoverRows = new();
+
+        private static void SetHover(DataGridView g, int row)
+        {
+            int old = HoverRows.TryGetValue(g, out int value) ? value : -1;
+            if (old == row) return;
+
+            HoverRows[g] = row;
+            if (old >= 0 && old < g.RowCount) g.InvalidateRow(old);
+            if (row >= 0 && row < g.RowCount) g.InvalidateRow(row);
+        }
+
         private static void StyleGrid(DataGridView g)
         {
             DoubleBuffer(g);
@@ -634,24 +653,61 @@ namespace ClothingInventory
             ds.BackColor = Surface;
             ds.ForeColor = OnSurface;
             ds.Font = BodyMedium;
-            ds.SelectionBackColor = SecondaryContainer;
-            ds.SelectionForeColor = OnSecondaryContainer;
+            ds.SelectionBackColor = RowSelected;
+            ds.SelectionForeColor = OnSurface;
             ds.Padding = new Padding(16, 0, 8, 0);
             g.AlternatingRowsDefaultCellStyle.BackColor = Surface;
 
             g.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
 
-            // One light divider under every row
+            // A table highlights its first row by itself when data loads. Start with nothing selected.
+            g.DataBindingComplete += (s, e) =>
+            {
+                g.CurrentCell = null;
+                g.ClearSelection();
+            };
+
+            // Row under the mouse
+            g.CellMouseEnter += (s, e) => SetHover(g, e.RowIndex);
+            g.MouseLeave += (s, e) => SetHover(g, -1);
+            g.Disposed += (s, e) => HoverRows.Remove(g);
+
+            // Selected rows read bolder, hovered rows get a soft tint
+            g.CellFormatting += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.RowIndex >= g.RowCount || e.CellStyle == null) return;
+
+                bool selected = (g.Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) != 0;
+                if (selected)
+                {
+                    e.CellStyle.Font = LabelLarge;
+                }
+                else if (HoverRows.TryGetValue(g, out int hover) && hover == e.RowIndex)
+                {
+                    e.CellStyle.BackColor = RowHover;
+                }
+            };
+
+            // A purple bar on the selected row, and a light divider under every row
             g.RowPostPaint += (s, e) =>
             {
+                var gr = e.Graphics;
+
+                if ((e.State & DataGridViewElementStates.Selected) != 0)
+                {
+                    using var bar = new SolidBrush(Primary);
+                    gr.FillRectangle(bar, e.RowBounds.Left, e.RowBounds.Top + 6, 4, e.RowBounds.Height - 12);
+                }
+
                 using var pen = new Pen(OutlineVariant);
                 int y = e.RowBounds.Bottom - 1;
-                e.Graphics.DrawLine(pen, e.RowBounds.Left, y, e.RowBounds.Right, y);
+                gr.DrawLine(pen, e.RowBounds.Left, y, e.RowBounds.Right, y);
             };
         }
 
         // Shows "Out of stock" (red) and "N left" (amber) as chips in a column named Quantity
+        // Draws "Out of stock" (red) and "N left" (amber) chips over a column named Quantity
         // Draws "Out of stock" (red) and "N left" (amber) chips over a column named Quantity
         public static void ShowStockChips(DataGridView g, int lowLevel = 5)
         {
@@ -669,7 +725,9 @@ namespace ClothingInventory
                 if (cell.Width <= 0 || cell.Height <= 0) return;
 
                 bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
-                Color rowColor = selected ? SecondaryContainer : Surface;
+                bool hover = HoverRows.TryGetValue(g, out int hoverRow) && hoverRow == e.RowIndex;
+                Color rowColor = selected ? RowSelected : hover ? RowHover : Surface;
+
                 Color container = q <= 0 ? ErrorContainer : WarningContainer;
                 Color on = q <= 0 ? OnErrorContainer : OnWarningContainer;
                 string text = q <= 0 ? "Out of stock" : $"{q} left";

@@ -47,6 +47,7 @@ namespace ClothingInventory.Views
             dgvResults.MultiSelect = false;
             Theme.ShowStockChips(dgvResults, InventoryService.LowStockLevel);
             Photos.AddToGrid(dgvResults);
+            GridBadges.Add(dgvResults);
 
             txtSearch.KeyDown += (s, e) =>
             {

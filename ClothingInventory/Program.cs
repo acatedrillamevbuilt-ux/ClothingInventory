@@ -21,7 +21,7 @@ namespace ClothingInventory
 
             ApplicationConfiguration.Initialize();
 
-            Application.Run(new Forms.StartForm());
+            Application.Run(new Forms.ShopForm());
         }
 
        

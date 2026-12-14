@@ -6,7 +6,9 @@ namespace ClothingInventory.Services
     public class SalesService
     {
         private readonly ProductRepository _repo = new ProductRepository();
+        private readonly ShiftRepository _shifts = new ShiftRepository();
 
+        // Kept so older code still compiles. The shop records its sales through ShopService.
         public (bool Success, string Message) RecordSale(Product product, int quantity)
         {
             if (quantity <= 0)
@@ -19,6 +21,6 @@ namespace ClothingInventory.Services
                 : (false, "Sale failed: the item is out of stock or no longer available.");
         }
 
-        public List<SaleRecord> GetSales(DateTime? day) => _repo.GetSales(day);
+        public List<SaleRecord> GetSales(DateTime? day) => _shifts.GetSales(day);
     }
 }
